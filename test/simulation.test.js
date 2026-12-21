@@ -79,6 +79,9 @@ test('PSU fan up draws case air; fan down breathes from the floor', () => {
   const u = up.stats();
   assert.ok(d.psuIn > 0.002 && Math.abs(d.psuIn - d.psuOut) / d.psuOut < 0.05, `down: in ${d.psuIn} out ${d.psuOut}`);
   assert.ok(u.psuOut > 0.002 && u.psuIn < u.psuOut * 0.05, `up: in ${u.psuIn} out ${u.psuOut}`);
+  // Fan up, the PSU exhaust is case air leaving, so case intake and exhaust still balance.
+  assert.ok(Math.abs(u.totalIn - u.totalOut) / u.totalIn < 0.02, `up: case in ${u.totalIn} out ${u.totalOut}`);
+  assert.ok(Math.abs(d.totalIn - d.totalOut) / d.totalIn < 0.02, `down: case in ${d.totalIn} out ${d.totalOut}`);
   const lossW = up.groups.psu.power;
   assert.ok(lossW > 20 && lossW < 60, `PSU loss ${lossW.toFixed(1)} W at ~510 W load`);
 });

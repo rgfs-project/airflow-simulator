@@ -109,6 +109,18 @@ export class Simulation {
       grp.cells = Int32Array.from(grp.cells.filter((c) => !g.solid[c]));
     }
 
+    // Case air: fluid cells outside the PSU body. The PSU interior has its own
+    // fan and exhaust, so it is left out of the case pressure and air readouts
+    // (the cross-section plane leaves it out too).
+    this.caseAir = new Uint8Array(g.n);
+    for (let k = 0; k < nz; k++) for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+      const c = g.ci(i, j, k);
+      if (g.solid[c]) continue;
+      const x = (i + 0.5) * h, y = (j + 0.5) * h, z = (k + 0.5) * h;
+      const inPsu = x > PSU.min[0] && x < PSU.max[0] && y > PSU.min[1] && y < PSU.max[1] && z > PSU.min[2] && z < PSU.max[2];
+      if (!inPsu) this.caseAir[c] = 1;
+    }
+
     this.collectBoundary();
     this.rebuildFaces();
   }
@@ -439,6 +451,8 @@ export class Simulation {
       if (q === 0) continue;
       if (this.psuFaces.has(axis * 1e7 + f)) {
         if (q > 0) psuIn += q; else psuOut -= q;
+        // Fan up, the PSU draws case air and is one more exhaust.
+        if (this.psuMode === 'up' && q < 0) outT += -q * g.T[cell];
         continue;
       }
       const isVent = kind === VENT;
@@ -452,17 +466,21 @@ export class Simulation {
     }
     let pSum = 0, tSum = 0, nFluid = 0, tMax = -Infinity;
     for (let c = 0; c < g.n; c++) {
-      if (g.solid[c]) continue;
+      if (!this.caseAir[c]) continue;
       pSum += g.p[c];
       tSum += g.T[c];
       if (g.T[c] > tMax) tMax = g.T[c];
       nFluid++;
     }
-    const totalOut = fanOut + ventOut + gpuOut;
+    // Fan down, the PSU breathes from the floor on its own path; fan up, its
+    // exhaust is case air leaving the case.
+    const psuUp = this.psuMode === 'up';
+    const totalIn = fanIn + ventIn + (psuUp ? psuIn : 0);
+    const totalOut = fanOut + ventOut + gpuOut + (psuUp ? psuOut : 0);
     return {
       fanIn, fanOut, ventIn, ventOut, gpuOut, psuIn, psuOut, gpuType: this.gpuType,
       psuMode: this.psuMode, psuLoad: this.psuLoad, psuEff: this.psuEff ?? 0.9,
-      totalIn: fanIn + ventIn,
+      totalIn,
       totalOut,
       pressure: (pSum / nFluid) * this.pScale,
       airTemp: tSum / nFluid,

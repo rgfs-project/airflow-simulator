@@ -354,9 +354,6 @@ function Settings({ onClose }) {
             <Field label="Field">
               <Seg options={[['speed', 'Speed'], ['temperature', 'Temperature'], ['pressure', 'Pressure']]} value={v.sliceField} onPick={(c) => setView({ sliceField: c })} />
             </Field>
-            <Field label="Axis">
-              <Seg options={[['0', 'Side'], ['1', 'Top'], ['2', 'Front']]} value={v.sliceAxis} onPick={(c) => setView({ sliceAxis: +c })} />
-            </Field>
             <Slider label="Position" min={0} max={1} step={0.01} value={v.slicePos} fmt={pct} onChange={(x) => setView({ slicePos: x })} />
           </div>
         </div>
