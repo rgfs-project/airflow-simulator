@@ -12,8 +12,14 @@ import { buildUI } from './ui/store.js';
 // Device profile
 // ---------------------------------------------------------------------------
 const MOBILE = matchMedia('(max-width: 900px)').matches || matchMedia('(pointer: coarse)').matches;
+// Render at the screen's own pixel density, up to 2x on every device (phones
+// included) so the case stays sharp on high-DPI screens. Past 2x the extra fill
+// cost buys little. adaptQuality() lowers the cap if a device cannot keep up.
+const MAX_PIXEL_RATIO = 2;
+let pixelRatioCap = MAX_PIXEL_RATIO;
+const screenPixelRatio = () => Math.min(window.devicePixelRatio || 1, pixelRatioCap);
 const quality = {
-  pixelRatio: Math.min(window.devicePixelRatio, MOBILE ? 1.25 : 2),
+  pixelRatio: screenPixelRatio(),
   maxFps: MOBILE ? 30 : 0, // phones: cap rendering to save CPU, GPU and battery
   shadows: !MOBILE,
   trail: MOBILE ? 8 : 14,
@@ -219,6 +225,19 @@ function resize() {
 }
 new ResizeObserver(resize).observe(viewport);
 resize();
+
+/** Re-read the screen's pixel density (window moved to another display, browser zoom). */
+function applyPixelRatio() {
+  const pr = screenPixelRatio();
+  if (renderer.getPixelRatio() === pr) return;
+  renderer.setPixelRatio(pr);
+  resize();
+}
+function watchPixelRatio() {
+  matchMedia(`(resolution: ${window.devicePixelRatio || 1}dppx)`)
+    .addEventListener('change', () => { applyPixelRatio(); watchPixelRatio(); }, { once: true });
+}
+watchPixelRatio();
 
 // ---------------------------------------------------------------------------
 // Simulation worker
@@ -451,10 +470,10 @@ let warmedAt = 0;
 let stageVisible = true;
 let lastRender = 0;
 
-/** Step quality down if the device cannot keep up (fewer streaks, then lower resolution). */
+/** Step quality down if the device cannot keep up (fewer streaks, then a lower pixel density). */
 function adaptQuality(dt, now) {
   // Grace period: judge frame rate only once the simulation is running and has had a few seconds.
-  if (!warmedAt || now - warmedAt < 4000 || qualityStep >= 3) return;
+  if (!warmedAt || now - warmedAt < 4000 || qualityStep >= 4) return;
   slowFor = fps < (quality.maxFps ? 22 : 28) ? slowFor + dt : Math.max(0, slowFor - dt * 2);
   if (slowFor < 2.5) return;
   slowFor = 0;
@@ -464,9 +483,10 @@ function adaptQuality(dt, now) {
     particles.setCount(state.view.count);
     ui.setCount(state.view.count);
   } else {
-    renderer.setPixelRatio(1);
+    // Drop to 1.5x first, which still looks sharp, and only then to 1x.
+    pixelRatioCap = qualityStep === 3 ? 1.5 : 1;
     renderer.shadowMap.enabled = false;
-    resize();
+    applyPixelRatio();
   }
 }
 
